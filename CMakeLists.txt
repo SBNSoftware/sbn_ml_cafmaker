@@ -10,7 +10,7 @@ if(NOT WIN32)
   set(OUTCYAN "${Esc}[36m")
 endif()
 
-project(sbn_ml_cafmaker VERSION 0.1)
+project(sbn_ml_cafmaker VERSION 0.2)
 if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE RelWithDebInfo)
 endif()
