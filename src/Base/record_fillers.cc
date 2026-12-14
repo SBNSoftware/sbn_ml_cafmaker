@@ -8,6 +8,8 @@
  * called from either the standalone CAF generator or the merged CAF generator.
  * @author mueller@fnal.gov
  */
+#include <stdexcept>
+#include <string>
 #include <vector>
 #include <ctype.h>
 #include "H5Cpp.h"
@@ -21,10 +23,39 @@
 
 #include "sbnanaobj/StandardRecord/StandardRecord.h"
 
+/**
+ * @brief Convert a variable-length HDF5 string to a std::string.
+ * @details HDF5 reads variable-length strings as (possibly null) char
+ * pointers, so they cannot be read directly into std::string members.
+ * @param s the char pointer read from the HDF5 file.
+ * @return the string, or an empty string if the pointer is null.
+ */
+static std::string h5_string(const char * s)
+{
+    return s ? std::string(s) : std::string();
+}
+
+/**
+ * @brief Check that the positions of a SPINE object are expressed in cm.
+ * @details The DLP StandardRecord classes do not store the units: all of
+ * their positions are in cm, which is what SPINE writes in production.
+ * @param units the units string read from the HDF5 file (may be null).
+ * @throw std::runtime_error if the units are anything other than cm.
+ */
+static void check_units(const char * units)
+{
+    std::string u(h5_string(units));
+    if(!u.empty() && u != "cm")
+        throw std::runtime_error("SPINE object positions are in '" + u + "', expected 'cm'.");
+}
+
 caf::SRParticleTruthDLP fill_truth_particle(dlp::types::TruthParticle &p, uint64_t offset)
 {
     p.children_counts.reset(&p.children_counts_handle);
     p.children_id.reset(&p.children_id_handle);
+    p.crt_ids.reset(&p.crt_ids_handle);
+    p.crt_scores.reset(&p.crt_scores_handle);
+    p.crt_times.reset(&p.crt_times_handle);
     p.fragment_ids.reset(&p.fragment_ids_handle);
     p.match_ids.reset(&p.match_ids_handle);
     p.match_overlaps.reset(&p.match_overlaps_handle);
@@ -32,16 +63,24 @@ caf::SRParticleTruthDLP fill_truth_particle(dlp::types::TruthParticle &p, uint64
     p.orig_children_id.reset(&p.orig_children_id_handle);
 
     caf::SRParticleTruthDLP part;
-    part.ancestor_creation_process = p.ancestor_creation_process;
+    part.ancestor_creation_process = h5_string(p.ancestor_creation_process);
     part.ancestor_pdg_code = p.ancestor_pdg_code;
     std::copy(std::begin(p.ancestor_position), std::end(p.ancestor_position), std::begin(part.ancestor_position));
     part.ancestor_t = p.ancestor_t;
     part.ancestor_track_id = p.ancestor_track_id;
+    part.best_match_id = p.best_match_id;
+    part.best_match_overlap = p.best_match_overlap;
     part.calo_ke = p.calo_ke;
     part.cathode_offset = p.cathode_offset;
+    std::copy(std::begin(p.chi2_per_pid), std::end(p.chi2_per_pid), std::begin(part.chi2_per_pid));
+    part.chi2_pid = p.chi2_pid;
     part.children_counts = std::vector<int64_t>(p.children_counts.begin(), p.children_counts.end());
     part.children_id = std::vector<int64_t>(p.children_id.begin(), p.children_id.end());
-    part.creation_process = p.creation_process;
+    part.creation_process = h5_string(p.creation_process);
+    part.crt_ids = std::vector<int>(p.crt_ids.begin(), p.crt_ids.end());
+    part.crt_scores = std::vector<float>(p.crt_scores.begin(), p.crt_scores.end());
+    part.crt_times = std::vector<float>(p.crt_times.begin(), p.crt_times.end());
+
     part.csda_ke = p.csda_ke;
     std::copy(std::begin(p.csda_ke_per_pid), std::end(p.csda_ke_per_pid), std::begin(part.csda_ke_per_pid));
     part.depositions_adapt_q_sum = p.depositions_adapt_q_sum;
@@ -59,6 +98,7 @@ caf::SRParticleTruthDLP fill_truth_particle(dlp::types::TruthParticle &p, uint64
     part.energy_deposit = p.energy_deposit;
     part.energy_init = p.energy_init;
     std::copy(std::begin(p.first_step), std::end(p.first_step), std::begin(part.first_step));
+    part.first_step_t = p.first_step_t;
     part.fragment_ids = std::vector<int32_t>(p.fragment_ids.begin(), p.fragment_ids.end());
     part.group_id = p.group_id;
     part.group_primary = p.group_primary;
@@ -67,13 +107,16 @@ caf::SRParticleTruthDLP fill_truth_particle(dlp::types::TruthParticle &p, uint64
     part.interaction_primary = p.interaction_primary;
     part.is_cathode_crosser = p.is_cathode_crosser;
     part.is_contained = p.is_contained;
+    part.is_crt_matched = p.is_crt_matched;
     part.is_matched = p.is_matched;
     part.is_primary = p.is_primary;
     part.is_time_contained = p.is_time_contained;
     part.is_truth = p.is_truth;
     part.is_valid = p.is_valid;
+    check_units(p.units);
     part.ke = p.ke;
     std::copy(std::begin(p.last_step), std::end(p.last_step), std::begin(part.last_step));
+    part.last_step_t = p.last_step_t;
     part.length = p.length;
     part.mass = p.mass;
     part.match_ids = std::vector<int64_t>(p.match_ids.begin(), p.match_ids.end());
@@ -93,7 +136,7 @@ caf::SRParticleTruthDLP fill_truth_particle(dlp::types::TruthParticle &p, uint64
     part.orig_interaction_id = p.orig_interaction_id;
     part.orig_parent_id = p.orig_parent_id;
     part.p = p.p;
-    part.parent_creation_process = p.parent_creation_process;
+    part.parent_creation_process = h5_string(p.parent_creation_process);
     part.parent_id = p.parent_id;
     part.parent_pdg_code = p.parent_pdg_code;
     std::copy(std::begin(p.parent_position), std::end(p.parent_position), std::begin(part.parent_position));
@@ -121,6 +164,9 @@ caf::SRParticleTruthDLP fill_truth_particle(dlp::types::TruthParticle &p, uint64
 
 caf::SRParticleDLP fill_particle(dlp::types::RecoParticle &p, uint64_t offset)
 {
+    p.crt_ids.reset(&p.crt_ids_handle);
+    p.crt_scores.reset(&p.crt_scores_handle);
+    p.crt_times.reset(&p.crt_times_handle);
     p.fragment_ids.reset(&p.fragment_ids_handle);
     p.match_ids.reset(&p.match_ids_handle);
     p.match_overlaps.reset(&p.match_overlaps_handle);
@@ -129,14 +175,21 @@ caf::SRParticleDLP fill_particle(dlp::types::RecoParticle &p, uint64_t offset)
 
     caf::SRParticleDLP part;
     part.axial_spread = p.axial_spread;
+    part.best_match_id = p.best_match_id;
+    part.best_match_overlap = p.best_match_overlap;
     part.calo_ke = p.calo_ke;
     part.cathode_offset = p.cathode_offset;
     std::copy(std::begin(p.chi2_per_pid), std::end(p.chi2_per_pid), std::begin(part.chi2_per_pid));
     part.chi2_pid = (int64_t)p.chi2_pid;
     part.csda_ke = p.csda_ke;
     std::copy(std::begin(p.csda_ke_per_pid), std::end(p.csda_ke_per_pid), std::begin(part.csda_ke_per_pid));
+    part.depositions_q_sum = p.depositions_q_sum;
     part.depositions_sum = p.depositions_sum;
+    part.crt_ids = std::vector<int>(p.crt_ids.begin(), p.crt_ids.end());
+    part.crt_scores = std::vector<float>(p.crt_scores.begin(), p.crt_scores.end());
+    part.crt_times = std::vector<float>(p.crt_times.begin(), p.crt_times.end());
     part.directional_spread = p.directional_spread;
+    part.end_dedx = p.end_dedx;
     std::copy(std::begin(p.end_dir), std::end(p.end_dir), std::begin(part.end_dir));
     std::copy(std::begin(p.end_point), std::end(p.end_point), std::begin(part.end_point));
     part.fragment_ids = std::vector<int32_t>(p.fragment_ids.begin(), p.fragment_ids.end());  
@@ -144,11 +197,13 @@ caf::SRParticleDLP fill_particle(dlp::types::RecoParticle &p, uint64_t offset)
     part.interaction_id = p.interaction_id;
     part.is_cathode_crosser = p.is_cathode_crosser;
     part.is_contained = p.is_contained;
+    part.is_crt_matched = p.is_crt_matched;
     part.is_matched = p.is_matched;
     part.is_primary = p.is_primary;
     part.is_time_contained = p.is_time_contained;
     part.is_truth = p.is_truth;
     part.is_valid = p.is_valid;
+    check_units(p.units);
     part.ke = p.ke;
     part.length = p.length;
     part.mass = p.mass;
@@ -178,6 +233,10 @@ caf::SRParticleDLP fill_particle(dlp::types::RecoParticle &p, uint64_t offset)
 
 caf::SRInteractionTruthDLP fill_truth_interaction(dlp::types::TruthInteraction &in, std::vector<caf::SRParticleTruthDLP> &particles, uint64_t offset)
 {
+    in.crt_ids.reset(&in.crt_ids_handle);
+    in.crt_scores.reset(&in.crt_scores_handle);
+    in.crt_times.reset(&in.crt_times_handle);
+    in.flash_hypothesis_ids.reset(&in.flash_hypothesis_ids_handle);
     in.flash_ids.reset(&in.flash_ids_handle);
     in.flash_scores.reset(&in.flash_scores_handle);
     in.flash_times.reset(&in.flash_times_handle);
@@ -189,19 +248,27 @@ caf::SRInteractionTruthDLP fill_truth_interaction(dlp::types::TruthInteraction &
     in.primary_particle_ids.reset(&in.primary_particle_ids_handle);
 
     caf::SRInteractionTruthDLP ret;
+    ret.best_match_id = in.best_match_id;
+    ret.best_match_overlap = in.best_match_overlap;
     ret.bjorken_x = in.bjorken_x;
     ret.cathode_offset = in.cathode_offset;
-    ret.creation_process = in.creation_process;
+    ret.creation_process = h5_string(in.creation_process);
+    ret.crt_ids = std::vector<int>(in.crt_ids.begin(), in.crt_ids.end());
+    ret.crt_scores = std::vector<float>(in.crt_scores.begin(), in.crt_scores.end());
+    ret.crt_times = std::vector<float>(in.crt_times.begin(), in.crt_times.end());
+
     ret.current_type = (int64_t)in.current_type;
     ret.depositions_adapt_q_sum = in.depositions_adapt_q_sum;
     ret.depositions_adapt_sum = in.depositions_adapt_sum;
     ret.depositions_g4_sum = in.depositions_g4_sum;
     ret.depositions_q_sum = in.depositions_q_sum;
     ret.depositions_sum = in.depositions_sum;
+    std::copy(std::begin(in.dir), std::end(in.dir), std::begin(ret.dir));
     ret.distance_travel = in.distance_travel;
     ret.energy_init = in.energy_init;
     ret.energy_transfer = in.energy_transfer;
     ret.flash_hypo_pe = in.flash_hypo_pe;
+    ret.flash_hypothesis_ids = std::vector<int>(in.flash_hypothesis_ids.begin(), in.flash_hypothesis_ids.end());
     ret.flash_ids = std::vector<int64_t>(in.flash_ids.begin(), in.flash_ids.end());
     ret.flash_scores = std::vector<float>(in.flash_scores.begin(), in.flash_scores.end());
     ret.flash_times = std::vector<float>(in.flash_times.begin(), in.flash_times.end());
@@ -210,10 +277,13 @@ caf::SRInteractionTruthDLP fill_truth_interaction(dlp::types::TruthInteraction &
     ret.hadronic_invariant_mass = in.hadronic_invariant_mass;
     ret.id = in.id;
     ret.inelasticity = in.inelasticity;
+    ret.interaction_id = in.interaction_id;
     ret.interaction_mode = (int64_t)in.interaction_mode;
+    ret.interaction_scheme = (int)in.interaction_scheme;
     ret.interaction_type = (int64_t)in.interaction_type;
     ret.is_cathode_crosser = in.is_cathode_crosser;
     ret.is_contained = in.is_contained;
+    ret.is_crt_matched = in.is_crt_matched;
     ret.is_fiducial = in.is_fiducial;
     ret.is_flash_matched = in.is_flash_matched;
     ret.is_matched = in.is_matched;
@@ -241,13 +311,17 @@ caf::SRInteractionTruthDLP fill_truth_interaction(dlp::types::TruthInteraction &
     std::copy(std::begin(in.primary_particle_counts), std::end(in.primary_particle_counts), std::begin(ret.primary_particle_counts));
     ret.primary_particle_ids = std::vector<int64_t>(in.primary_particle_ids.begin(), in.primary_particle_ids.end());
     ret.quark = in.quark;
+    std::copy(std::begin(in.reco_dir), std::end(in.reco_dir), std::begin(ret.reco_dir));
     std::copy(std::begin(in.reco_vertex), std::end(in.reco_vertex), std::begin(ret.reco_vertex));
     ret.size = in.size;
     ret.size_adapt = in.size_adapt;
     ret.size_g4 = in.size_g4;
     ret.target = in.target;
+    ret.t = in.t;
     ret.theta = in.theta;
-    ret.topology = in.topology;
+    ret.time = in.time;
+    ret.topology = h5_string(in.topology);
+    check_units(in.units);
     ret.track_id = in.track_id;
     std::copy(std::begin(in.vertex), std::end(in.vertex), std::begin(ret.vertex));
     for(int64_t id : ret.particle_ids)
@@ -258,6 +332,10 @@ caf::SRInteractionTruthDLP fill_truth_interaction(dlp::types::TruthInteraction &
 
 caf::SRInteractionDLP fill_interaction(dlp::types::RecoInteraction &in, std::vector<caf::SRParticleDLP> &particles, uint64_t offset)
 {
+    in.crt_ids.reset(&in.crt_ids_handle);
+    in.crt_scores.reset(&in.crt_scores_handle);
+    in.crt_times.reset(&in.crt_times_handle);
+    in.flash_hypothesis_ids.reset(&in.flash_hypothesis_ids_handle);
     in.flash_ids.reset(&in.flash_ids_handle);
     in.flash_scores.reset(&in.flash_scores_handle);
     in.flash_times.reset(&in.flash_times_handle);
@@ -269,9 +347,18 @@ caf::SRInteractionDLP fill_interaction(dlp::types::RecoInteraction &in, std::vec
     in.primary_particle_ids.reset(&in.primary_particle_ids_handle);
 
     caf::SRInteractionDLP ret;
+    ret.best_match_id = in.best_match_id;
+    ret.best_match_overlap = in.best_match_overlap;
     ret.cathode_offset = in.cathode_offset;
+    ret.crt_ids = std::vector<int>(in.crt_ids.begin(), in.crt_ids.end());
+    ret.crt_scores = std::vector<float>(in.crt_scores.begin(), in.crt_scores.end());
+    ret.crt_times = std::vector<float>(in.crt_times.begin(), in.crt_times.end());
+
+    ret.depositions_q_sum = in.depositions_q_sum;
     ret.depositions_sum = in.depositions_sum;
+    std::copy(std::begin(in.dir), std::end(in.dir), std::begin(ret.dir));
     ret.flash_hypo_pe = in.flash_hypo_pe;
+    ret.flash_hypothesis_ids = std::vector<int>(in.flash_hypothesis_ids.begin(), in.flash_hypothesis_ids.end());
     ret.flash_ids = std::vector<int64_t>(in.flash_ids.begin(), in.flash_ids.end());
     ret.flash_scores = std::vector<float>(in.flash_scores.begin(), in.flash_scores.end());
     ret.flash_times = std::vector<float>(in.flash_times.begin(), in.flash_times.end());
@@ -280,6 +367,7 @@ caf::SRInteractionDLP fill_interaction(dlp::types::RecoInteraction &in, std::vec
     ret.id = in.id;
     ret.is_cathode_crosser = in.is_cathode_crosser;
     ret.is_contained = in.is_contained;
+    ret.is_crt_matched = in.is_crt_matched;
     ret.is_fiducial = in.is_fiducial;
     ret.is_flash_matched = in.is_flash_matched;
     ret.is_matched = in.is_matched;
@@ -295,7 +383,8 @@ caf::SRInteractionDLP fill_interaction(dlp::types::RecoInteraction &in, std::vec
     std::copy(std::begin(in.primary_particle_counts), std::end(in.primary_particle_counts), std::begin(ret.primary_particle_counts));
     ret.primary_particle_ids = std::vector<int64_t>(in.primary_particle_ids.begin(), in.primary_particle_ids.end());
     ret.size = in.size;
-    ret.topology = in.topology;
+    ret.topology = h5_string(in.topology);
+    check_units(in.units);
     std::copy(std::begin(in.vertex), std::end(in.vertex), std::begin(ret.vertex));
     for(int64_t id : ret.particle_ids)
         ret.particles.push_back(particles.at(id));

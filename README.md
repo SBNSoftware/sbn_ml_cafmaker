@@ -9,7 +9,7 @@ The `sbn_ml_cafmaker` package provides code for merging the ML reconstruction ou
 ## Dependencies
 The package has two main requirements:
 * HDF5 C++ library (instructions below)
-* `sbnanaobj` (must have ML variables implemented in `StandardRecord`)
+* `sbnanaobj` with the SPINE v1.4.0 fields in the DLP `StandardRecord` classes: `v10_14_02_10` or later on the `production/sbnd-gen2` line, or `v10_29_00` or later on `develop`
 
 ### Installing the HDF5 C++ API
 The most recent versions of `hdf5` available on UPS do not come packaged with the C++ API. The latest version which works as a viable dependency is `v1.10.5` with qualifier `e20`, which is absolutely ancient. Moreover, `hdf5` will not be supported in the future as a UPS product. The switch to qualifier `e26` means that the UPS product is essentially a non-workable solution for the foreseable future. The unfortunate solution is to clone and build the `hdf5` repository. 
@@ -28,27 +28,39 @@ CMake is required to be setup before beginning installation:
 
 This should build an install of `hdf5` that is compatible with qualifier `e26` and that can be used for building `sbn_ml_cafmaker`.
 
-### Building `sbnanaobj`
-The machine-learning reconstruction outputs are implemented as two additional branches within the `StandardRecord` tree. It is recommended to clone the latest version of `sbnanaobj` to be compatible with existing CAF files (or backwards compatible) and then `git cherry-pick` the singular commit on feature branch `feature/mueller_mlcafs` implementing these new variables. This will result in the most up-to-date version of `StandardRecord` after building for use in `sbn_ml_cafmaker`.
+### Version of `sbnanaobj`
+The machine-learning reconstruction outputs are the `dlp` and `dlp_true` branches of the `StandardRecord` tree (`SRInteractionDLP`, `SRParticleDLP`, `SRInteractionTruthDLP` and `SRParticleTruthDLP`). This version of `sbn_ml_cafmaker` reads SPINE v1.4.0 HDF5 files and fills members that were added to those classes for it, so it does not compile against an older `sbnanaobj`. The first releases that have them are:
+
+* `v10_14_02_10` on the `production/sbnd-gen2` line (used by `sbndcode` `v10_14_02_10` and later)
+* `v10_29_00` on `develop`
+
+When merging into existing CAF files, build against the `sbnanaobj` release that produced them. A private build or cherry-pick of `sbnanaobj` is no longer needed.
 
 ## Installation
 The repository can be easily built using CMake:
 
-    git clone https://github.com/justinjmueller/sbn_ml_cafmaker.git
+    git clone https://github.com/SBNSoftware/sbn_ml_cafmaker.git
     cd sbn_ml_cafmaker
     mkdir build
     cmake /path/to/sbn_ml_cafmaker -DHDF5_INSTALL="/path/to/hdf5/install"
     make
 
-### Using a taged version of sbnanaobj
-Select a tagged sbnana version available from `ups list -aK+ sbnana`.
+### Using a tagged version of sbnanaobj
+The dependence is on `sbnanaobj` itself (`find_package(sbnanaobj)`), not on `sbnana`. Select a tagged version from `ups list -aK+ sbnanaobj`. The UPS `hdf5` `v1_12_2b` with qualifier `e26` has the C++ API and is found by CMake without `-DHDF5_INSTALL`.
 
-For example:
+For example, for SBND in an SL7 container:
 ```
-setup sbnana v10_01_04 -q e26:prof
-cmake /exp/sbnd/app/users/sc5303/sbn_ml_cafmaker -DHDF5_INSTALL="/path/to/hdf5/install"
-make
+source /cvmfs/sbnd.opensciencegrid.org/products/sbnd/setup_sbnd.sh
+setup sbnanaobj v10_14_02_10 -q e26:prof
+setup hdf5 v1_12_2b -q e26:prof
+setup cmake v3_27_4
+cmake -S /path/to/sbn_ml_cafmaker -B build
+cmake --build build
 ```
+
+Setting up `sbnana v10_14_02_10 -q e26:prof` instead of `sbnanaobj` gives the same `sbnanaobj`.
+
+A UPS product of this version (`v0_2`) has to declare `setupRequired(sbnanaobj v10_14_02_10 ...)` in its table file. The earlier products `v0_0` and `v0_1` were built against `sbnanaobj` `v10_00_14` and `v10_00_15`.
 
 ## Merging
 The executable that handles the merging of the ML reconstruction outputs into an existing CAF (with the same events) is `merge_sources`. The executable takes as input a standard CAF file (not flattened) and the HDF5 with the reconstruction outputs of the same set of events. It uses the run number and event number to build a look-up table for events in the HDF5 file, then copies them into the `StandardRecord` during the main loop over entries in the CAF file. Finally, the output CAF file is written. There exists a separate executable for data (only contains reconstructed objects) and simulation (additionally has truth objects). The executable can be used as:
